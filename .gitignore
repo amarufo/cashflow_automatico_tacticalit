@@ -1,0 +1,5 @@
+# Todos los entornos y configuraciones de desarrollo
+.env
+# Archivos de configuración de IDEs
+.vscode/
+.idea/
