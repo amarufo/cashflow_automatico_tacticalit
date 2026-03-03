@@ -195,14 +195,14 @@ class Parametros:
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
 COLORES: Dict[str, str] = {
-    "primario":    "#1B3A5C",
-    "secundario":  "#2E86AB",
+    "primario":    "#6594C7",
+    "secundario":  "#E1E441",
     "egreso":      "#E74C3C",
     "ingreso":     "#27AE60",
     "neto_pos":    "#27AE60",
     "neto_neg":    "#E74C3C",
     "total_bg":    "#D6EAF8",
-    "header_bg":   "#1B3A5C",
+    "header_bg":   "#749DC9",
     "header_font": "#FFFFFF",
 }
 

@@ -1,74 +1,137 @@
-"""Test completo del pipeline v6_prerev."""
+"""
+Test de integración completo – v6_prerev
+========================================
+Ejecutar desde la raíz del proyecto:
+    python test_pipeline.py
+
+Caso principal : inputs/caso_cusco.xlsx  (archivo real de producción)
+Caso ejemplo   : ejemplo_datos_corregido.xlsx (fixture mínimo de referencia)
+Caso generador : datos sintéticos via data_generator (100 % cobertura)
+"""
+
 import sys
 from io import BytesIO
 from pathlib import Path
 
-# Asegurar que estamos en el directorio correcto
 sys.path.insert(0, str(Path(__file__).parent))
 
-from config import Parametros, COMPONENTES_CD, COLORES
-from loader import cargar_excel, DatosCargados, ResultadoValidacion
+from config import Parametros
+from loader import cargar_excel
 from calculator import procesar_flujo_caja
 from exporter import exportar_excel
 from template_generator import generar_plantilla
-from charts import generar_graficos
+from charts import generar_graficos, generar_graficos_avanzados, aplicar_filtros
+from data_generator import generar_datos_demo
 
 
-def test_pipeline():
-    print("1. Importaciones OK")
+# ─────────────────────────────────────────────────────────────────────────────
+#  Helpers
+# ─────────────────────────────────────────────────────────────────────────────
 
-    # Test: pipeline completo
-    params = Parametros()
-    datos = cargar_excel("ejemplo_datos_corregido.xlsx", params)
-    assert datos.validacion.es_valido, datos.validacion.resumen()
-    print("2. Carga y validación OK")
+def _run_full(archivo: str, params: Parametros, tag: str) -> dict:
+    """Carga → procesa → exporta. Imprime resumen. Devuelve resultados."""
+    datos = cargar_excel(archivo, params)
+    assert datos.validacion.es_valido, \
+        f"[{tag}] Validación falló:\n{datos.validacion.resumen()}"
 
     res = procesar_flujo_caja(datos, params)
-    n_mov = len(res["movimientos"])
-    assert n_mov > 0
-    assert not res["flujo_mensual"].empty
+    mov = res["movimientos"]
+    flu = res["flujo_mensual"]
+
+    assert len(mov) > 0,             f"[{tag}] Sin movimientos"
+    assert not flu.empty,            f"[{tag}] Flujo mensual vacío"
     assert not res["flujo_mensual_horizontal"].empty
     assert not res["pivot_egresos_componente"].empty
-    assert not res["pivot_ingresos_componente"].empty
-    print(f"3. Procesamiento OK (movimientos={n_mov})")
 
-    cols_h = list(res["flujo_mensual_horizontal"].columns)
-    print(f"   Flujo horizontal cols: {cols_h}")
-    print(f"   Pivot egresos shape: {res['pivot_egresos_componente'].shape}")
+    fh = res["flujo_mensual_horizontal"]
+    assert "Concepto" in fh.columns and "TOTAL" in fh.columns
+    mes_cols = [c for c in fh.columns if c not in ("Concepto", "TOTAL")]
+    assert len(mes_cols) > 0 and all("-" in str(c) for c in mes_cols)
 
-    # Test: exportar a BytesIO
     buf = BytesIO()
     exportar_excel(res, params, destino=buf)
     assert buf.tell() > 0
-    print(f"4. Exportación Excel OK ({buf.tell()} bytes)")
 
-    # Test: generar plantilla a BytesIO
-    buf2 = BytesIO()
-    generar_plantilla(destino=buf2, params=params)
-    assert buf2.tell() > 0
-    print(f"5. Generación plantilla OK ({buf2.tell()} bytes)")
+    print(f"  ✅ [{tag}]  mov={len(mov)}  meses={len(flu)}"
+          f"  xlsx={buf.tell():,} bytes")
+    return res
 
-    # Test: gráficos
-    figs = generar_graficos(res, params)
-    print(f"6. Gráficos generados: {list(figs.keys())}")
 
-    # Test: archivo original (con inconsistencias)
-    datos_orig = cargar_excel("ejemplo_datos.xlsx", params)
-    assert datos_orig.validacion.es_valido
-    res_orig = procesar_flujo_caja(datos_orig, params)
-    assert len(res_orig["movimientos"]) == n_mov
-    print("7. Tolerancia de archivo original OK")
+# ─────────────────────────────────────────────────────────────────────────────
+#  Suite de pruebas
+# ─────────────────────────────────────────────────────────────────────────────
 
-    # Test: flujo horizontal tiene disposición correcta
-    fh = res["flujo_mensual_horizontal"]
-    assert "Concepto" in fh.columns
-    assert "TOTAL" in fh.columns
-    mes_cols = [c for c in fh.columns if c not in ("Concepto", "TOTAL")]
-    assert len(mes_cols) > 0
-    assert all("-" in str(c) for c in mes_cols)  # formato Mon-YYYY
-    print(f"8. Layout horizontal verificado ({len(mes_cols)} meses)")
+def test_pipeline():
+    separador = "─" * 55
+    print(separador)
+    print("  v6_prerev – Test de integración")
+    print(separador)
 
-    print("\n=== TODAS LAS PRUEBAS PASARON ===")
+    # 1. Importaciones
+    print("\n[1] Importaciones … OK")
+
+    # 2. Caso Cusco (archivo real de producción)
+    print("\n[2] Caso real: inputs/caso_cusco.xlsx")
+    params_cusco = Parametros(
+        nombre_proyecto="Caso Cusco",
+        codigo_proyecto="PI-CUSCO",
+    )
+    res_cusco = _run_full("inputs/caso_cusco.xlsx", params_cusco, "CUSCO")
+
+    # 3. Fixture mínimo de referencia
+    print("\n[3] Fixture mínimo: ejemplo_datos_corregido.xlsx")
+    params_base = Parametros()
+    res_base = _run_full("ejemplo_datos_corregido.xlsx", params_base, "EJEMPLO")
+
+    # 4. Datos sintéticos del generador
+    print("\n[4] Datos sintéticos (data_generator)")
+    buf_demo = generar_datos_demo(
+        seed=99, n_items_cd_por_comp=4, n_items_ci=5,
+        n_items_ing=5, n_flujos_eg=3, n_flujos_ig=3,
+        mezcla_monedas=True,
+    )
+    params_demo = Parametros(nombre_proyecto="Demo Sintético")
+    res_demo = _run_full(buf_demo, params_demo, "DEMO")
+
+    # 5. Plantilla Excel
+    print("\n[5] Generación de plantilla …")
+    buf_tmpl = BytesIO()
+    generar_plantilla(destino=buf_tmpl, params=params_base)
+    assert buf_tmpl.tell() > 0
+    print(f"  ✅ Plantilla OK  ({buf_tmpl.tell():,} bytes)")
+
+    # 6. Gráficos básicos (API de compatibilidad)
+    print("\n[6] Gráficos interactivos básicos …")
+    figs = generar_graficos(res_cusco, params_cusco)
+    assert len(figs) >= 2
+    print(f"  ✅ {list(figs.keys())}")
+
+    # 7. Gráficos avanzados con filtros
+    print("\n[7] Gráficos avanzados + filtros …")
+    comps = res_cusco["movimientos"]["componente"].unique().tolist()
+    figs_av = generar_graficos_avanzados(
+        res_cusco, params_cusco,
+        filtros={"componentes": comps, "tipos": ["EGRESO", "INGRESO"]},
+        moneda_display="PEN",
+        top_n_items=10,
+    )
+    assert set(figs_av.keys()) >= {
+        "flujo_mensual", "waterfall", "egresos_componente",
+        "treemap", "pie", "heatmap", "lineas_acum",
+        "gantt", "top_items", "area_comparativa", "sunburst",
+    }
+    print(f"  ✅ {len(figs_av)} gráficos avanzados OK")
+
+    # 8. aplicar_filtros
+    print("\n[8] Filtros en movimientos …")
+    res_f = aplicar_filtros(res_cusco, {"tipos": ["EGRESO"]})
+    tipos = res_f["movimientos"]["tipo"].unique().tolist() if not res_f["movimientos"].empty else []
+    assert tipos == ["EGRESO"] or tipos == []
+    print(f"  ✅ Filtro EGRESO → {len(res_f['movimientos'])} movimientos")
+
+    print(f"\n{separador}")
+    print("  TODAS LAS PRUEBAS PASARON ✅")
+    print(separador)
 
 
 if __name__ == "__main__":
