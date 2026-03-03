@@ -39,7 +39,7 @@ from data_generator import generar_datos_demo, resumen_demo
 st.set_page_config(
     page_title="Flujo de Caja – PI",
     page_icon="📊",
-    layout="wide",
+    layout="wide", # Otras opciones: 
 )
 
 st.title("📊 Flujo de Caja – Proyecto de Inversión v6")
