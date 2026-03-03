@@ -10,7 +10,7 @@ Para extender el sistema, ver [SCALING.md](SCALING.md).
 
 El sistema sigue un pipeline lineal de transformaciones:
 
-```
+```text
 Excel de entrada (3 hojas)
         │
         ▼
@@ -56,7 +56,7 @@ class Parametros:
 
 **Catálogos clave:**
 
-```
+```text
 COMPONENTES_CD     → dict { clave: descripción } (Costo Directo)
 COMPONENTES_CI     → dict { clave: descripción } (Costo Indirecto)
 COMPONENTES_INGRESO→ dict { clave: descripción } (Ingresos)
@@ -68,7 +68,7 @@ PALETA             → lista de 10 colores para series de datos
 
 **Columnas definidas estáticamente** (para generación de plantilla):
 
-```
+```text
 COLS_CD_BASE   → columnas de partida y cotización (COSTO_DIRECTO)
 COLS_CD_HITOS  → columnas de fechas hito (COSTO_DIRECTO)
 COLS_CI_BASE   → columnas de partida (COSTO_INDIRECTO)
@@ -85,6 +85,7 @@ Genera dinámicamente columnas `flow_*_n`, `flow_*_01_fecha`, `flow_*_01_monto`,
 ### `loader.py` — Carga y validación
 
 **Entradas:**
+
 - Ruta a archivo `.xlsx` (string, Path) o buffer `BytesIO`
 - `Parametros`
 
